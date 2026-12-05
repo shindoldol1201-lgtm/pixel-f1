@@ -7,6 +7,7 @@ addEventListener('keydown', (e) => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (e.code === 'KeyM') setSound(!SND.on);
   if (e.code === 'KeyN') setMusic(!MUSIC.on);
+  if (e.code === 'KeyP') setDot(DOTS[(DOTS.indexOf(dotPref) + 1) % DOTS.length], true);
   if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (game.mode === 'garage') {
     if (screen === 'car') {

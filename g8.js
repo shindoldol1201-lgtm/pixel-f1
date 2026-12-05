@@ -84,7 +84,17 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THR
 const UP = new THREE.Vector3(0, 1, 0);
 // Phones have far fewer CSS pixels than a desktop, so 4 px dots would leave only ~100 rows on a landscape phone.
 // Shrink the dot on small screens so the picture keeps about the same pixel density as a desktop at PIXEL.
+// dot size: 0 = automatic (by screen size), otherwise screen pixels per game pixel (1 = sharpest, 6 = chunkiest)
+const DOTS = [0, 1, 2, 3, 4, 6];
+let dotPref = DOTS.includes(+load('_dot')) ? +load('_dot') : 0;
+function setDot(v, say) {
+  dotPref = v; save('_dot', v);
+  for (const b of $('dotPick').children) b.setAttribute('aria-pressed', +b.dataset.v === v);
+  resize();
+  if (say) toast(v ? `도트 크기 ${v}` : '도트 크기 자동', 800);
+}
 function dotSize() {
+  if (dotPref) return dotPref;
   const m = Math.min(innerWidth, innerHeight);
   return m >= 600 ? PIXEL : m >= 450 ? Math.min(PIXEL, 3) : Math.min(PIXEL, 2);
 }
@@ -100,6 +110,8 @@ function resize() {
   showCam.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+for (const b of $('dotPick').children) b.addEventListener('click', () => setDot(+b.dataset.v));
+setDot(dotPref);
 resize();
 
 function updateCamera(dt) {
