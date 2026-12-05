@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>도트 F1 레이싱</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a1220">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pixel F1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1a1220; --paper: #fff8e8; --panel: rgba(255, 248, 232, 0.94);
+    --muted: #6b5f55; --accent: #d6141c; --good: #1f9d4c; --bad: #d6141c; --gold: #c98a00;
+    --bg: #9fd4f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --panel: rgba(30, 24, 42, 0.94); --paper: #2a2238; --ink: #0b0710; --muted: #b9ad9e; --bg: #1d2a44; }
+    :root:not([data-theme="light"]) .hud, :root:not([data-theme="light"]) .screen .box { color: #f6eedd; }
+  }
+  :root[data-theme="dark"] { --panel: rgba(30, 24, 42, 0.94); --paper: #2a2238; --ink: #0b0710; --muted: #b9ad9e; --bg: #1d2a44; }
+  :root[data-theme="dark"] .hud, :root[data-theme="dark"] .screen .box { color: #f6eedd; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: #1a1220;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; user-select: none; -webkit-user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .px { font-family: "Press Start 2P", ui-monospace, monospace; }
+  .hud { position: fixed; background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 8px 12px; color: #1a1220; }
+  .hud .lbl { font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+  .hud .val { font-size: 18px; }
+  #hudL { left: 16px; top: 16px; }
+  #hudR { right: 16px; top: 16px; text-align: right; }
+  #hudR .row { display: flex; justify-content: space-between; gap: 14px; font-size: 11px; margin-top: 6px; }
+  #delta { left: 50%; top: 16px; transform: translateX(-50%); font-size: 18px; display: none; }
+  #delta.good { color: var(--good); } #delta.bad { color: var(--bad); }
+  #speed { right: 16px; bottom: 16px; text-align: right; }
+  #speed .val { font-size: 26px; }
+  #mapBox { left: 16px; bottom: 16px; padding: 6px; }
+  #map { display: block; width: 168px; height: 128px; image-rendering: pixelated; }
+  #toast { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 16px; text-align: center;
+    background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 12px 16px; display: none;
+    line-height: 1.8; max-width: calc(100vw - 64px); color: #1a1220; }
+  #toast .gold { color: var(--gold); }
+  .screen { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 16px; pointer-events: none; }
+  .screen .box { pointer-events: auto; background: var(--panel); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink);
+    padding: 16px; width: min(560px, calc(100vw - 32px)); box-sizing: border-box; text-align: center; color: #1a1220; margin-bottom: 8px; }
+  .title { font-size: 18px; line-height: 1.5; margin: 0 0 4px; }
+  .title span { color: var(--accent); }
+  .pick { display: flex; align-items: stretch; gap: 10px; margin: 12px 0; }
+  .pick button.arrow { flex: 0 0 48px; }
+  .pick .team { flex: 1; min-width: 0; padding: 6px 0; }
+  .team .name { font-size: 15px; font-weight: 700; }
+  .team .sub { font-size: 11px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sw { display: flex; justify-content: center; gap: 4px; margin-top: 6px; }
+  .sw i { width: 14px; height: 14px; border: 2px solid var(--ink); display: block; }
+  button { font: inherit; color: #1a1220; background: var(--paper); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); cursor: pointer; }
+  :root[data-theme="dark"] button { color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button { color: #f6eedd; } }
+  button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  button.arrow { font-size: 20px; font-weight: 700; }
+  #startBtn { font-size: 13px; padding: 10px 12px; background: var(--accent); color: #fff; flex: 1.1; }
+  .rec { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+  .keys { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  #pauseHint { position: fixed; right: 16px; top: 112px; font-size: 10px; color: #1a1220; background: var(--panel); border: 2px solid var(--ink); padding: 4px 8px; }
+  .touch { position: fixed; bottom: 16px; display: none; gap: 10px; }
+  .touch button { width: 64px; height: 64px; font-size: 22px; font-weight: 700; opacity: 0.85; touch-action: none; }
+  #tL { left: 16px; } #tR { right: 16px; }
+  @media (pointer: coarse) {
+    .touch { display: flex; }
+    #mapBox { bottom: 96px; } #speed { bottom: 96px; }
+    .keys .kb { display: none; }
+  }
+  @media (max-width: 560px) {
+    .hud .val { font-size: 13px; } #speed .val { font-size: 18px; } #delta { top: 76px; font-size: 13px; }
+    #map { width: 112px; height: 86px; } #pauseHint { display: none; }
+  }
+  #garage { position: fixed; inset: 0; pointer-events: none; }
+  #garage .gpanel, #garage .gnav { pointer-events: auto; }
+  .gpanel { position: fixed; left: 16px; top: 16px; background: var(--panel); border: 3px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--ink); padding: 12px 14px; max-width: min(320px, calc(100vw - 56px)); color: #1a1220; }
+  .gpanel h1 { margin: 0 0 8px; font-size: 13px; line-height: 1.6; letter-spacing: 1px; }
+  .gpanel h1 span { color: var(--accent); }
+  .gpanel .rec { margin-top: 0; }
+  .gnav { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px));
+    display: flex; flex-direction: column; gap: 12px; }
+  .nav { display: flex; align-items: stretch; gap: 10px; }
+  .nav button.arrow { flex: 0 0 56px; font-size: 22px; background: var(--panel); }
+  .card { flex: 1; min-width: 0; background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+    padding: 8px 12px; text-align: center; color: #1a1220; }
+  .card .name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .sub { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .swatches { display: flex; justify-content: center; gap: 4px; margin-top: 6px; }
+  .swatches i { width: 14px; height: 14px; border: 2px solid var(--ink); display: block; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .dots button { width: 10px; height: 10px; padding: 0; border: 2px solid var(--ink); background: transparent; box-shadow: none; }
+  .dots button[aria-current="true"] { background: var(--ink); }
+  :root[data-theme="dark"] .gpanel, :root[data-theme="dark"] .card { color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gpanel, :root:not([data-theme="light"]) .card { color: #f6eedd; } }
+  @media (max-width: 560px) { .gpanel { padding: 8px 10px; } .gpanel .keys { display: none; } }
+  .modes { display: flex; gap: 10px; }
+  .modes button { flex: 1; padding: 8px; font-size: 13px; font-weight: 700; background: var(--panel); }
+  .modes button[aria-pressed="true"] { background: var(--ink); color: #fff8e8; }
+  #camBtn { position: fixed; right: 16px; top: 146px; font-size: 10px; padding: 6px 8px; }
+  #paintHud { left: 50%; top: 16px; transform: translateX(-50%); width: 250px; padding: 8px 10px; display: none; }
+  .prow { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 3px 0; }
+  .prow i { width: 12px; height: 12px; border: 2px solid var(--ink); flex: 0 0 auto; display: block; }
+  .prow .pn { width: 84px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .prow .pb { flex: 1; height: 8px; border: 2px solid var(--ink); position: relative; }
+  .prow .pb b { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
+  .prow .pp { width: 34px; text-align: right; }
+  .prow .pl { width: 26px; text-align: right; color: var(--muted); }
+  .prow.me .pn { font-weight: 700; }
+  .prow.big { font-size: 13px; margin: 8px 0; } .prow.big .pn { width: 140px; } .prow.big .pb { height: 12px; }
+  .prow .rk { width: 14px; font-weight: 700; }
+  #results { position: fixed; inset: 0; display: none; place-items: center; padding: 16px; background: rgba(20, 14, 30, 0.35); }
+  .rbox { background: var(--panel); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); padding: 16px 18px;
+    width: min(440px, calc(100vw - 32px)); box-sizing: border-box; color: #1a1220; }
+  .rbox h2 { margin: 0 0 12px; font-size: 18px; text-align: center; color: var(--accent); }
+  .rnote { font-size: 11px; color: var(--muted); margin: 10px 0 0; }
+  .rbtns { display: flex; gap: 10px; margin-top: 14px; }
+  .rbtns button { flex: 1; padding: 10px; font-size: 13px; }
+  #againBtn { background: var(--accent); color: #fff; font-size: 12px; }
+  :root[data-theme="dark"] .rbox { color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rbox { color: #f6eedd; } }
+  @media (max-width: 560px) { #paintHud { top: 120px; width: 210px; } .prow .pn { width: 56px; } .prow.big .pn { width: 96px; } #camBtn { top: auto; bottom: 96px; right: 50%; transform: translateX(50%); } }
+  [hidden] { display: none !important; }
+  .mpbtn { padding: 8px 12px; font-size: 12px; font-weight: 700; background: var(--panel); }
+  .mpbtn.primary { background: var(--accent); color: #fff; }
+  #panelInfo .mpbtn { margin-top: 10px; width: 100%; }
+  #panelMp, #panelLobby { display: flex; flex-direction: column; gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  .mprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .mprow .mpbtn { flex: 1; }
+  .txt { font: inherit; font-size: 14px; font-weight: 700; color: inherit; background: var(--paper); border: 3px solid var(--ink); padding: 6px 8px; min-width: 0; user-select: text; -webkit-user-select: text; }
+  .txt:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .txt.code { width: 96px; letter-spacing: 0.2em; text-transform: uppercase; }
+  .lbl2 { font-size: 10px; letter-spacing: 0.12em; color: var(--muted); }
+  .roomcode { font-size: 22px; color: var(--accent); letter-spacing: 0.12em; user-select: text; -webkit-user-select: text; }
+  .modes.small button { font-size: 12px; padding: 6px; }
+  .modes button:disabled { opacity: 0.55; cursor: default; }
+  .prow .pn.wide { width: auto; flex: 1; }
+  .prow .pl.tag { width: auto; color: var(--accent); font-weight: 700; }
+  .prow.muted { color: var(--muted); }
+  .prow .pp.wide { width: 88px; }
+  .prow .pb.ghostbar { border-color: transparent; }
+  .gpanel { max-height: calc(100% - 250px); overflow-y: auto; box-sizing: border-box; }
+  @media (max-height: 640px) {
+    .gpanel { max-height: calc(100% - 200px); padding: 8px 10px; }
+    .gpanel h1 { font-size: 11px; margin-bottom: 4px; }
+    .gpanel .keys, .card .sub, .dots { display: none; }
+    .gnav { gap: 8px; }
+  }
+  /* compact popups and HUD */
+  #toast { font-size: 13px; padding: 10px 14px; line-height: 1.7; }
+  .rbox { width: min(380px, calc(100vw - 32px)); padding: 12px 14px; }
+  .rbox h2 { font-size: 15px; margin-bottom: 8px; }
+  .prow.big { font-size: 12px; margin: 6px 0; } .prow.big .pn { width: 120px; } .prow.big .pb { height: 10px; }
+  .rbtns { margin-top: 10px; } .rbtns button { padding: 8px; font-size: 12px; }
+  @media (max-width: 560px), (max-height: 500px) {
+    #toast { font-size: 10px; padding: 6px 10px; line-height: 1.6; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+    .rbox { width: min(320px, calc(100vw - 24px)); padding: 10px 12px; border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
+    .rbox h2 { font-size: 12px; margin-bottom: 4px; }
+    .prow.big { font-size: 11px; margin: 4px 0; } .prow.big .pn { width: 84px; } .prow.big .pb { height: 8px; } .prow .pp.wide { width: 72px; }
+    .rnote { font-size: 10px; margin-top: 6px; }
+    .rbtns { margin-top: 8px; } .rbtns button { padding: 6px; font-size: 11px; }
+    .hud { padding: 5px 8px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+    .hud .lbl { font-size: 8px; margin-bottom: 2px; } .hud .val { font-size: 11px; } #speed .val { font-size: 14px; }
+    #hudR .row { font-size: 9px; }
+    #paintHud { width: 180px; padding: 5px 7px; } .prow { font-size: 10px; margin: 2px 0; } .prow i { width: 9px; height: 9px; } .prow .pn { width: 52px; }
+    #map { width: 96px; height: 73px; }
+    #pauseHint, #camBtn { font-size: 8px; }
+    .gpanel { padding: 8px 10px; border-width: 2px; } .gpanel h1 { font-size: 10px; }
+    .card { padding: 6px 8px; border-width: 2px; } .card .name { font-size: 12px; }
+    .modes button { font-size: 11px; padding: 6px 4px; } #startBtn { font-size: 10px; }
+    .nav button.arrow { flex-basis: 40px; font-size: 16px; }
+    .touch button { width: 54px; height: 54px; font-size: 18px; }
+  }
+  @media (max-height: 500px) {
+    #hudL, #hudR, #paintHud, #delta { top: 8px; }
+    #pauseHint { display: none; } #camBtn { top: 8px; right: 50%; transform: translateX(calc(50% + 120px)); bottom: auto; }
+    #mapBox { left: 8px; bottom: 76px; } #speed { right: 8px; bottom: 76px; }
+    .touch { bottom: 8px; } #tL { left: 8px; } #tR { right: 8px; }
+  }
+  /* logo, app buttons, bigger touch controls */
+  .gpanel h1.brand { display: flex; align-items: center; gap: 10px; }
+  .gpanel h1 span.wm { color: inherit; }
+  .gpanel h1 .logo { width: 40px; height: 40px; image-rendering: pixelated; border: 2px solid var(--ink); flex: 0 0 auto; }
+  .appbtns { margin-top: 8px; } .appbtns .mpbtn { flex: 1; }
+  #fsHud { position: fixed; right: 16px; top: 182px; font-size: 10px; padding: 6px 8px; }
+  .touch { gap: 12px; }
+  .touch button { width: 84px; height: 84px; font-size: 28px; }
+  @media (pointer: coarse) { #mapBox { bottom: 116px; } #speed { bottom: 116px; } }
+  @media (max-width: 560px), (max-height: 500px) {
+    .touch button { width: 76px; height: 76px; font-size: 26px; border-width: 3px; }
+    .rbtns button { padding: 10px; font-size: 12px; }
+    .modes button { padding: 9px 4px; font-size: 12px; } #startBtn { font-size: 11px; }
+    .mpbtn { padding: 9px 12px; font-size: 12px; }
+    .nav button.arrow { flex-basis: 48px; font-size: 18px; }
+    #camBtn, #fsHud { font-size: 9px; padding: 8px 10px; }
+    .gpanel h1 .logo { width: 28px; height: 28px; }
+  }
+  @media (max-width: 560px) { #mapBox, #speed { bottom: 104px; } #camBtn { bottom: 104px; } #fsHud { top: auto; bottom: 104px; right: 50%; transform: translateX(calc(50% + 64px)); } }
+  @media (max-height: 500px) {
+    #mapBox, #speed { bottom: 96px; }
+    #fsHud { top: 8px; right: 50%; transform: translateX(calc(50% + 190px)); }
+  }
+  #tC { right: 16px; bottom: auto; top: 50%; transform: translateY(-50%); }
+  #tC button { width: 72px; height: 56px; font-size: 12px; }
+  #tC { flex-direction: column; }
+  #exitTouch { height: 40px !important; font-size: 10px !important; background: var(--accent); color: #fff; }
+  #exitTouch.armed { background: #fac81e; color: #1a1220; }
+  @media (pointer: coarse) { #camBtn { display: none; } }
+  @media (max-height: 500px) { #tC { right: 8px; top: 42%; } }
+  .trackpick { display: flex; gap: 6px; align-items: stretch; margin-top: 10px; }
+  #panelInfo .trackpick .mpbtn { margin-top: 0; width: 40px; flex: 0 0 40px; padding: 6px 0; }
+  .trackpick .tp { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; border: 2px solid var(--ink); padding: 4px 8px; background: var(--paper); }
+  .trackpick b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trackpick span { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #startLights { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); display: flex; gap: 12px; padding: 12px 16px;
+    background: #14101c; border: 3px solid #000; box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.5); z-index: 5; }
+  #startLights i { width: 34px; height: 34px; border-radius: 50%; background: #3a1a1a; border: 3px solid #000; display: block; }
+  #startLights i.on { background: #ff2a2a; box-shadow: 0 0 14px #ff2a2a; }
+  @media (max-width: 560px), (max-height: 500px) { #startLights { top: 36%; gap: 8px; padding: 8px 10px; } #startLights i { width: 24px; height: 24px; } }
+  :root[data-theme="dark"] #toast { color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #toast { color: #f6eedd; } }
+  .aipick { margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+  .aipick:first-of-type { margin-top: 10px; }
+  .aipick .lbl2 { flex: 0 0 62px; letter-spacing: 0.04em; }
+  .aipick .modes { flex: 1; gap: 4px; } .aipick .modes button { padding: 5px 2px; font-size: 11px; box-shadow: 2px 2px 0 var(--ink); }
+  .trackpick .tp { cursor: pointer; } .trackpick .tp:hover b { text-decoration: underline; }
+  #trackMenu { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px; background: rgba(20, 14, 30, 0.45); z-index: 20; }
+  .tmbox { background: var(--panel); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); padding: 12px; width: min(640px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; color: #1a1220; }
+  .tmbox h2 { margin: 0 0 10px; font-size: 12px; text-align: center; }
+  #tmList { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  #tmList button { text-align: left; padding: 6px 8px; display: flex; gap: 8px; align-items: center; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
+  #tmList button .tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  #tmList button b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tmList button span { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tmList button i { flex: 0 0 22px; height: 22px; border: 2px solid var(--ink); display: block; }
+  #tmList button[aria-current="true"] { outline: 3px solid var(--accent); outline-offset: -1px; }
+  #tmClose { width: 100%; }
+  :root[data-theme="dark"] .tmbox { color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tmbox { color: #f6eedd; } }
+  @media (max-width: 560px), (max-height: 500px) { #tmList { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; } #tmList button { padding: 4px 6px; } #tmList button .ds { display: none; } }
+  /* full-screen menus: title → (multiplayer) → car → settings / lobby */
+  .scr { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; overflow-y: auto; padding: 16px; box-sizing: border-box;
+    background: rgba(246, 239, 220, 0.9); pointer-events: auto; color: #1a1220; }
+  .scr.see { background: none; pointer-events: none; justify-content: space-between; }
+  .scr.see > * { pointer-events: auto; }
+  :root[data-theme="dark"] .scr:not(.see) { background: rgba(22, 18, 32, 0.92); color: #f6eedd; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .scr:not(.see) { background: rgba(22, 18, 32, 0.92); color: #f6eedd; } }
+  .sbox { width: min(560px, 100%); margin: auto 0; display: flex; flex-direction: column; gap: 12px; }
+  .sbox.wide { width: min(920px, 100%); margin: 0; }
+  .tbox { text-align: center; align-items: center; }
+  .tbox h1.brand { display: flex; align-items: center; gap: 14px; font-size: 22px; line-height: 1.5; margin: 0; text-align: left; }
+  .tbox h1 span span { color: var(--accent); }
+  .tbox .logo { width: 64px; height: 64px; image-rendering: pixelated; border: 3px solid var(--ink); }
+  .tsub { margin: 0; font-size: 12px; color: var(--muted); }
+  .bigbtns { display: flex; gap: 12px; width: 100%; flex-wrap: wrap; }
+  .bigb { flex: 1 1 200px; min-height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px;
+    background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); box-sizing: border-box; }
+  .bigb b { font-size: 18px; } .bigb span { font-size: 13px; font-weight: 700; }
+  .bigb.primary { background: var(--accent); color: #fff; }
+  .joinbox .mprow { width: 100%; justify-content: center; flex-wrap: nowrap; }
+  .joinbox .txt.code { width: 110px; }
+  .shead { display: flex; align-items: center; gap: 12px; width: 100%; }
+  .shead h2 { margin: 0; font-size: 15px; flex: 1; }
+  .carhead { width: min(920px, 100%); }
+  .carhead h2 { background: var(--panel); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 8px 10px; flex: 0 1 auto; }
+  .chip { background: var(--accent); color: #fff; padding: 8px 10px; border: 3px solid var(--ink); font-size: 12px; }
+  #scrCar .gnav { position: static; transform: none; width: min(560px, 100%); }
+  .bigok { padding: 12px; font-size: 14px; }
+  .mycar { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 8px 10px; }
+  .mycar i { width: 26px; height: 26px; border: 2px solid var(--ink); display: block; flex: 0 0 auto; }
+  .mycar .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mycar b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .col .rec { margin: 0; }
+  #tmList { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  #tmList button { text-align: left; padding: 5px 7px; display: flex; gap: 8px; align-items: center; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); min-width: 0; }
+  #tmList button .tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  #tmList button b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tmList button span { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tmList button i { flex: 0 0 18px; height: 18px; border: 2px solid var(--ink); display: block; }
+  #tmList button[aria-current="true"] { outline: 3px solid var(--accent); outline-offset: -1px; background: var(--panel); }
+  #tmList button:disabled { cursor: default; opacity: 1; }
+  #tmList button:disabled:not([aria-current="true"]) { opacity: 0.5; }
+  #scrSet #startBtn { margin-top: 8px; padding: 14px; font-size: 16px; background: var(--accent); color: #fff; }
+  #scrSet .aipick .lbl2 { flex-basis: 64px; }
+  #roomBox { background: var(--panel); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  #roomBox .rec { margin: 0; }
+  #roomBox .mprow .mpbtn { flex: 0 0 auto; }
+  .scr .keys { margin: 0; }
+  @media (max-width: 700px) {
+    .cols { grid-template-columns: 1fr; }
+    #scrSet .sbox { padding-bottom: 72px; }
+    #scrSet #startBtn { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 3; margin: 0; }
+  }
+  @media (max-height: 500px) {
+    .scr { padding: 8px 12px; } .sbox { gap: 8px; }
+    .bigb { min-height: 70px; padding: 8px; } .bigb b { font-size: 14px; }
+    .tbox h1.brand { font-size: 16px; } .tbox .logo { width: 44px; height: 44px; }
+    .cols { grid-template-columns: 1.25fr 1fr; }
+    #tmList { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  }
+  #err { position: fixed; inset: 0; display: none; place-items: center; padding: 16px; text-align: center; background: var(--bg); }
+
+  /* gear + weather in the speed box */
+  .wxrow { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+  #gearMode { color: var(--accent); }
+  .spdrow { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+  .gear { font-size: 26px; min-width: 1.2em; text-align: center; border: 3px solid var(--ink); padding: 4px 6px; background: var(--paper); }
+  .gear.lim { background: var(--accent); color: #fff; }
+  @media (max-width: 560px), (max-height: 500px) { .gear { font-size: 15px; padding: 3px 5px; border-width: 2px; } .spdrow { gap: 6px; } }
+  /* touch buttons scale with the button-size setting */
+  :root { --ts: 1; }
+  #tL { transform: scale(var(--ts)); transform-origin: left bottom; }
+  #tR { transform: scale(var(--ts)); transform-origin: right bottom; }
+  #tC { transform: translateY(-50%) scale(min(var(--ts), 1)); transform-origin: right center; }
+  @media (max-height: 500px) { #tC { top: 36%; } }
+  #tG { left: 50%; bottom: 16px; transform: translateX(-50%) scale(var(--ts)); transform-origin: center bottom; }
+  #tG button { width: 64px; height: 64px; font-size: 26px; background: #3a3a48; color: #fff; }
+  @media (max-height: 500px) { #tG { bottom: 8px; } #tG button { width: 58px; height: 58px; } }
+  @media (max-width: 560px) { #tG { bottom: calc(24px + 84px * var(--ts)); } }
+  @media (pointer: coarse) { #mapBox, #speed { bottom: calc(32px + 84px * var(--ts)); } }
+  @media (pointer: coarse) and (max-width: 560px), (pointer: coarse) and (max-height: 500px) { #mapBox, #speed { bottom: calc(20px + 76px * var(--ts)); } }
+  @media (pointer: fine) { .touchonly { display: none !important; } }
+  @media (max-height: 500px) { #camBtn, #fsHud { bottom: auto; } }
+  /* circuit preview in the settings */
+  .tpv { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; background: var(--panel); position: relative; }
+  .tpv canvas { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+  .tpvgo { position: absolute; right: 6px; bottom: 6px; font-size: 10px; background: var(--accent); color: #fff; padding: 6px 8px; border: 2px solid var(--ink); }
+  .tpv:disabled { cursor: default; } .tpv:disabled .tpvgo { display: none; }
+  /* full-screen circuit picker: swipe sideways */
+  #scrTrack { padding: 12px; }
+  .tpick { width: min(980px, 100%); height: 100%; display: flex; flex-direction: column; gap: 10px; }
+  .tswrap { flex: 1; min-height: 0; display: flex; align-items: center; gap: 8px; }
+  .tsnav { flex: 0 0 48px; height: 64px; font-size: 20px; background: var(--panel); }
+  #trkStrip { flex: 1; min-width: 0; height: 100%; display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  #trkStrip::-webkit-scrollbar { display: none; }
+  .tcard { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
+           background: var(--panel); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 10px 12px; min-height: 0; }
+  .tcard.cur { outline: 3px solid var(--accent); outline-offset: -8px; }
+  .tchead { display: flex; align-items: baseline; gap: 10px; }
+  .tchead .rn { font-size: 12px; color: var(--accent); }
+  .tchead b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tcard canvas { flex: 1; min-height: 0; width: 100%; object-fit: contain; image-rendering: pixelated; }
+  .tcard .sub { margin: 0; font-size: 12px; color: var(--muted); }
+  .tcard .meta { margin: 0; font-size: 12px; font-weight: 700; }
+  #scrTrack .bigok { flex: 0 0 auto; }
+  @media (max-width: 560px) { .tsnav { display: none; } .tchead b { font-size: 14px; } }
+  @media (max-height: 500px) { #scrTrack { padding: 6px 10px; } .tpick { gap: 6px; } .tcard { padding: 6px 10px; gap: 3px; } .tchead b { font-size: 13px; } .tcard .sub, .tcard .meta { font-size: 10px; } #scrTrack .bigok { padding: 8px; font-size: 12px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud" id="hudL"><div class="lbl px" id="lapLbl">LAP</div><div class="val px" id="lapNo">-</div>
+  <div class="lbl px" id="timeLbl" style="margin-top:8px">TIME</div><div class="val px" id="lapTime">0:00.000</div></div>
+<div class="hud" id="hudR"><div class="lbl px">BEST</div><div class="val px" id="best">-:--.---</div>
+  <div class="row px"><span>LAST</span><span id="last">-:--.---</span></div></div>
+<div class="hud px" id="delta"></div>
+<div class="hud" id="paintHud"></div>
+<button id="camBtn" class="px">CAM 1</button>
+<button id="fsHud" class="px" data-on="FULL" data-off="창모드" aria-label="전체화면" hidden>FULL</button>
+<div class="hud" id="mapBox"><canvas id="map" width="168" height="128"></canvas></div>
+<div class="hud" id="speed"><div class="lbl px wxrow"><span id="wxTxt">SUN</span><span id="gearMode">AT</span></div><div class="spdrow"><div class="gear px" id="gearTxt">1</div><div><div class="val px" id="kmh">0</div><div class="lbl px" style="margin:4px 0 0">KM/H</div></div></div></div>
+<div id="pauseHint">C 시점 · R 재시작 · G 고스트 · ESC 메뉴</div>
+<div id="toast" class="px"></div>
+<div id="startLights" hidden><i></i><i></i><i></i><i></i><i></i></div>
+
+<div class="touch" id="tL"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+<div class="touch" id="tR"><button data-k="brake">▼</button><button data-k="gas">▲</button></div>
+<div class="touch" id="tG" hidden><button id="gearDn" class="px" aria-label="기어 내리기">−</button><button id="gearUp" class="px" aria-label="기어 올리기">+</button></div>
+<div class="touch" id="tC"><button id="exitTouch" class="px" aria-label="레이스 나가기">EXIT</button><button id="camTouch" class="px" aria-label="시점 바꾸기">CAM</button></div>
+
+<div id="garage">
+  <section class="scr" id="scrTitle">
+    <div class="sbox tbox">
+      <h1 class="px brand"><img class="logo" alt="" width="64" height="64" src="icon-192.png"><span class="wm">PIXEL <span>F1</span><br>RACING</span></h1>
+      <p class="tsub">2025 시즌 실제 서킷 24곳 · 실제 팀 11개</p>
+      <div class="bigbtns">
+        <button id="goSolo" class="bigb primary"><b class="px">SOLO</b><span>개인 플레이</span></button>
+        <button id="goMulti" class="bigb"><b class="px">MULTI</b><span>멀티플레이</span></button>
+      </div>
+      <div class="mprow appbtns"><button id="sndBtn" class="mpbtn" aria-pressed="true">🔊 소리 켜짐</button><button id="musBtn" class="mpbtn" aria-pressed="true">🎵 음악 켜짐</button><button id="fsBtn" class="mpbtn" data-on="⛶ 전체화면" data-off="⛶ 전체화면 끄기" hidden>⛶ 전체화면</button><button id="installBtn" class="mpbtn primary" hidden>⬇ 앱 설치</button></div>
+      <p class="rec" id="installHint" hidden>iPhone은 Safari 아래 공유 버튼 → '홈 화면에 추가'로 설치하면 전체화면으로 실행돼요.</p>
+      <div class="keys"><span class="kb">↑ 가속 · ↓ 브레이크 · ← → 조향 (WASD) · E/Q 기어 · C 시점 · R 재시작 · G 고스트 · M 효과음 · N 음악 · ESC 메뉴</span></div>
+    </div>
+  </section>
+  <section class="scr" id="scrMp" hidden>
+    <div class="sbox">
+      <div class="shead"><button id="mpBack" class="mpbtn">◀ 처음으로</button><h2 class="px">MULTIPLAYER</h2></div>
+      <div class="field"><label for="mpName">닉네임</label><input id="mpName" class="txt" maxlength="10" placeholder="플레이어" autocomplete="off"></div>
+      <div class="bigbtns">
+        <button id="mpHost" class="bigb primary"><b class="px">HOST</b><span>방장 · 방 만들기</span></button>
+        <div class="bigb joinbox"><b class="px">JOIN</b><span>코드로 참가</span>
+          <div class="mprow"><input id="mpCode" class="txt code" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="방 코드"><button id="mpJoin" class="mpbtn primary">참가</button></div>
+        </div>
+      </div>
+      <p class="rec" id="mpNote"></p>
+    </div>
+  </section>
+  <section class="scr see" id="scrCar" hidden>
+    <div class="shead carhead"><button id="carBack" class="mpbtn">◀ 뒤로</button><h2 class="px">SELECT CAR</h2><span class="chip px" id="carRoom" hidden></span></div>
+    <div class="gnav">
+      <div class="nav">
+        <button class="arrow" id="prevTeam" aria-label="이전 팀">◀</button>
+        <div class="card">
+          <div class="name" id="tName"></div>
+          <div class="sub" id="tSub"></div>
+          <div class="sub" id="tDesc"></div>
+          <div class="swatches" id="tSw"></div>
+          <div class="dots" id="dots"></div>
+        </div>
+        <button class="arrow" id="nextTeam" aria-label="다음 팀">▶</button>
+      </div>
+      <button id="carNext" class="mpbtn primary bigok">이 차로 결정 ▶</button>
+    </div>
+  </section>
+  <section class="scr" id="scrTrack" hidden>
+    <div class="tpick">
+      <div class="shead"><button id="trkBack" class="mpbtn">◀ 뒤로</button><h2 class="px">CIRCUIT</h2><span class="chip px" id="trkCount">1/24</span></div>
+      <div class="tswrap">
+        <button class="arrow tsnav" id="trkPrev" aria-label="이전 서킷">◀</button>
+        <div id="trkStrip"></div>
+        <button class="arrow tsnav" id="trkNext" aria-label="다음 서킷">▶</button>
+      </div>
+      <button id="trkOk" class="mpbtn primary bigok">이 서킷으로 결정 ✓</button>
+    </div>
+  </section>
+  <section class="scr" id="scrSet" hidden>
+    <div class="sbox wide">
+      <div class="shead"><button id="setBack" class="mpbtn">◀ 처음으로</button><h2 class="px" id="setTitle">RACE SETUP</h2></div>
+      <div id="roomBox" hidden>
+        <div class="lbl2">ROOM CODE</div>
+        <div class="mprow"><span class="roomcode px" id="lbCode">----</span><button id="lbCopy" class="mpbtn">코드 복사</button></div>
+        <p class="rec" id="lbHint"></p>
+        <div id="lbList"></div>
+      </div>
+      <div class="mycar"><i id="myCarSw"></i><div class="tx"><span class="lbl2">내 차</span><b id="myCarName"></b></div><button id="setCar" class="mpbtn">차 변경</button></div>
+      <div class="cols">
+        <div class="col">
+          <div class="lbl2">CIRCUIT · <span id="trackName"></span></div>
+          <p class="rec" id="trackSub"></p>
+          <button id="trackOpen" class="tpv" aria-label="서킷 고르기"><canvas id="tpvMap" width="200" height="125"></canvas><span class="tpvgo px" id="tpvGo">CHANGE ▶</span></button>
+        </div>
+        <div class="col">
+          <div class="aipick"><span class="lbl2">모드</span><div class="modes small" id="modePick" role="group" aria-label="게임 모드"><button data-m="ta">타임 어택</button><button data-m="race">레이스</button><button data-m="paint">페인트 배틀</button></div></div>
+          <div class="aipick"><span class="lbl2">AI 난이도</span><div class="modes small" id="aiPick" role="group" aria-label="AI 난이도"><button data-v="0">쉬움</button><button data-v="1">보통</button><button data-v="2">어려움</button><button data-v="3">프로</button><button data-v="4">마스터</button><button data-v="5">레전드</button></div></div>
+          <div class="aipick"><span class="lbl2">랩 수</span><div class="modes small" id="lapPick" role="group" aria-label="랩 수"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button></div></div>
+          <div class="aipick"><span class="lbl2">레이서</span><div class="modes small" id="racerPick" role="group" aria-label="레이서 수 (나 포함)"><button data-v="2">2</button><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div></div>
+          <div class="aipick"><span class="lbl2">날씨</span><div class="modes small" id="wxPick" role="group" aria-label="날씨"><button data-v="0">랜덤</button><button data-v="1">맑음</button><button data-v="2">비</button><button data-v="3">안개</button></div></div>
+          <div class="aipick"><span class="lbl2">변속</span><div class="modes small" id="gearPick" role="group" aria-label="변속"><button data-v="0">자동</button><button data-v="1">수동 (E/Q)</button></div></div>
+          <div class="aipick touchonly"><span class="lbl2">버튼 크기</span><div class="modes small" id="tszPick" role="group" aria-label="터치 버튼 크기"><button data-v="0.8">작게</button><button data-v="1">보통</button><button data-v="1.2">크게</button><button data-v="1.4">최대</button></div></div>
+          <div class="aipick"><span class="lbl2">퀄리파잉</span><div class="modes small" id="qualiPick" role="group" aria-label="퀄리파잉"><button data-v="0">끔 (맨 뒤 출발)</button><button data-v="1">켬</button></div></div>
+          <div class="rec" id="recLine"></div>
+          <p class="rec" id="lbWait" hidden>방장이 시작하길 기다리는 중…</p>
+          <button id="startBtn" class="px">START</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="results"><div class="rbox">
+  <h2 class="px" id="resTitle"></h2>
+  <div id="resList"></div>
+  <p class="rnote" id="resWait" hidden>방장이 다시 시작하면 자동으로 넘어가요.</p>
+  <div class="rbtns"><button id="againBtn" class="px">AGAIN</button><button id="backBtn">차고로</button></div>
+</div></div>
+<div id="err">3D 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script>
+// The game is one ES module split into parts (kept small for upload); join them and run it as one module.
+Promise.all(['g1.js', 'g2.js', 'g3.js', 'g4.js', 'g5.js', 'g6.js', 'g7.js', 'g8.js'].map((f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f); return r.text(); })))
+  .then((parts) => { const el = document.createElement('script'); el.type = 'module'; el.textContent = parts.join(''); document.body.appendChild(el); })
+  .catch(() => { document.getElementById('err').style.display = 'grid'; });
+</script>
+<script src="app.js"></script>
+<script>
+  setTimeout(() => { if (!window.__ok) document.getElementById('err').style.display = 'grid'; }, 7000);
+</script>
+</body>
+</html>
