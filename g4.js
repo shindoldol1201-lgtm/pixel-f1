@@ -121,27 +121,47 @@ function aiInput(car, who, dt) {
         if (sc > bestScore) { bestScore = sc; best = off; }
       }
       car.targetLat = best;
-    } else {                                       // race: hold a line, drift a little, dodge whoever is just ahead
-      let lat = car.targetLat * 0.6 + (Math.random() - 0.5) * 4;
-      for (const o of cars) {
-        if (o === car || o.gone) continue;
-        const ahead = (o.s.idx - c.idx + N) % N;
-        if (ahead > 0 && ahead < 8 && Math.abs(o.s.lat - lat) < 2.5) lat = o.s.lat + (o.s.lat > 0 ? -3.5 : 3.5);
-      }
-      car.targetLat = Math.max(-PW + 1.5, Math.min(PW - 1.5, lat));
     }
+  }
+  const racing = game.race !== 'paint';
+  if (racing) {                                    // race: the racing line, moved aside only to pass a car in the way
+    let block = null;
+    for (const o of cars) {
+      if (o === car || o.gone) continue;
+      const ahead = (o.s.idx - c.idx + N) % N;
+      if (ahead > 0 && ahead < 18 && Math.abs(o.s.lat - (RL[o.s.idx] + (car.ofs || 0))) < 2.6 && (!block || ahead < block.ahead)) block = { o, ahead };
+    }
+    if (block) {
+      const ol = block.o.s.lat, side = (PW - ol) > (ol + PW) ? 1 : -1;
+      car.ofs = Math.max(-PW + 1.2, Math.min(PW - 1.2, ol + side * 3.6)) - RL[block.o.s.idx];
+    } else car.ofs = (car.ofs || 0) * Math.exp(-dt * 1.5);
   }
   const sp = Math.hypot(c.vx, c.vz);
   const k = (c.idx + Math.round(7 + sp * 0.12)) % N;
-  const tx = C[k].x + NR[k].x * car.targetLat - c.x, tz = C[k].z + NR[k].z * car.targetLat - c.z;
+  let tl = racing ? Math.max(-PW + 1.2, Math.min(PW - 1.2, RL[k] + (car.ofs || 0))) : car.targetLat;
+  if (Math.abs(c.lat) > HALF_W - 0.6) tl *= 0.5;   // drifting wide: aim back toward the middle
+  for (const o of cars) {                         // a car alongside: give it room
+    if (o.s === c || o.gone) continue;
+    let ah = (o.s.idx - c.idx + N) % N; if (ah > N / 2) ah -= N;
+    const dl = c.lat - o.s.lat;
+    if (Math.abs(ah) <= 3 && Math.abs(dl) < 3) tl = Math.max(-PW + 1.2, Math.min(PW - 1.2, tl + (dl >= 0 ? 1 : -1) * (3 - Math.abs(dl))));
+  }
+  const tx = C[k].x + NR[k].x * tl - c.x, tz = C[k].z + NR[k].z * tl - c.z;
   let d = Math.atan2(-tz, tx) - c.h; d = Math.atan2(Math.sin(d), Math.cos(d));
   // fastest speed it can carry now so that it can still brake down to every corner ahead in time
   let vt = VMAX * 1.1 * (c.pw || 1);
+  const offLine = racing ? 1 - Math.min(0.25, 0.05 * Math.abs(car.ofs || 0)) : 1;   // off the racing line the corners are tighter
   for (let s = 2; s < 80; s += 2) {
-    const cv = Math.abs(curv[(c.idx + s) % N]);
+    const cv = racing ? RC[(c.idx + s) % N] / offLine : Math.abs(curv[(c.idx + s) % N]);
     const vc = STEER_A / (cv + STEER_B / VMAX) * car.skill * (1 + 1.2 * Math.abs(BK[(c.idx + s) % N])) * (1 - 0.15 * WX.wet) * (c.gr || 1);   // corner speed (inverse of the steering model)
     vt = Math.min(vt, Math.sqrt(vc * vc + 2 * (car.brakeA || 34) * (c.gr || 1) * (1 - 0.22 * WX.wet) * s * 2));  // s samples = 2 s metres away
   }
+  for (const o of cars) {                         // keep a gap of ~10 m to the car right ahead until there is room to pass
+    if (o.s === c || o.gone) continue;
+    const ahead = (o.s.idx - c.idx + N) % N;
+    if (ahead > 0 && ahead < 12 && Math.abs(o.s.lat - c.lat) < 2.4) vt = Math.min(vt, Math.max(0, o.s.vF) + (ahead - 5) * 1.6);
+  }
+  if (c.offTrack) vt = Math.min(vt, VMAX_GRASS);
   return { steer: Math.max(-1, Math.min(1, d * 3)), gas: sp < vt, brake: sp > vt + 1.5 };
 }
 

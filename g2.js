@@ -114,7 +114,9 @@ let TRACK = (() => { try { const t = TRACKS.findIndex((x) => x.id === localStora
 let TH, curve, TRACK_LEN = 0, N = 0, BOX;
 const HALF_W = 8.5;                            // track half width (m): room for a pack, tight enough to punish mistakes
 let C = [], T = [], NR = [], curv = [];        // centre, tangent, right-normal, signed curvature (rad / m, > 0 turns right) per sample
-let Y = [], GR = [], BK = [], BRIDGE = [];      // road height, gradient along the track, bank (height change per metre to the right), bridge deck
+let Y = [], GR = [], BK = [], BRIDGE = [];
+let WALL_L = [], WALL_R = [], RL = [], RC = [];   // tyre-wall distance each side, racing-line offset and its curvature
+const WALL_MAX = HALF_W + 10;      // road height, gradient along the track, bank (height change per metre to the right), bridge deck
 const SURF_W = HALF_W + 12;                    // the road's tilt carries on this far out (verge, run-off)
 const surfY = (k, lat) => Y[k] + Math.max(-SURF_W, Math.min(SURF_W, lat)) * BK[k];
 const world = new THREE.Group(); scene.add(world);   // everything that belongs to the current circuit
@@ -182,6 +184,37 @@ function buildTrackData(tr) {
   const br = BRIDGE.slice();
   for (let i = 0; i < N; i++) if (br[i]) for (let o = -12; o <= 12; o++) BRIDGE[(i + o + N) % N] = 1;
   BOX = C.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), x1: Math.max(b.x1, p.x), z0: Math.min(b.z0, p.z), z1: Math.max(b.z1, p.z) }), { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 });
+  // tyre walls at the edge of the run-off; where another part of the track runs close by, the wall stands halfway between
+  WALL_L = new Float32Array(N).fill(WALL_MAX); WALL_R = new Float32Array(N).fill(WALL_MAX);
+  for (let k = 0; k < N; k++) for (let j = 0; j < N; j += 2) {
+    const dd = Math.min(Math.abs(k - j), N - Math.abs(k - j));
+    if (dd < 25 || Math.abs(Y[k] - Y[j]) > 3) continue;
+    const dx = C[j].x - C[k].x, dz = C[j].z - C[k].z;
+    if (dx * dx + dz * dz > 4 * WALL_MAX * WALL_MAX) continue;
+    if (Math.abs(dx * T[k].x + dz * T[k].z) > 8) continue;
+    const lat = dx * NR[k].x + dz * NR[k].z;
+    if (lat > 0) WALL_R[k] = Math.min(WALL_R[k], lat / 2); else WALL_L[k] = Math.min(WALL_L[k], -lat / 2);
+  }
+  for (const W of [WALL_L, WALL_R]) {
+    const w0 = W.slice();
+    for (let k = 0; k < N; k++) { let m = WALL_MAX; for (let o = -6; o <= 6; o++) m = Math.min(m, w0[(k + o + N) % N]); W[k] = Math.max(HALF_W + 1.5, m); }
+  }
+  // racing line: relax the centre line toward its neighbours (shortest, least-curved path) within the track edges
+  RL = new Float32Array(N);
+  const LIM = HALF_W - 1.8;
+  for (const [K, it] of [[16, 120], [8, 120], [3, 80]]) for (let n = 0; n < it; n++) for (let i = 0; i < N; i++) {
+    const a = (i - K + N) % N, b = (i + K) % N;
+    const mx = (C[a].x + NR[a].x * RL[a] + C[b].x + NR[b].x * RL[b]) / 2, mz = (C[a].z + NR[a].z * RL[a] + C[b].z + NR[b].z * RL[b]) / 2;
+    const t = (mx - C[i].x) * NR[i].x + (mz - C[i].z) * NR[i].z;
+    RL[i] = Math.max(-LIM, Math.min(LIM, RL[i] + (t - RL[i]) * 0.6));
+  }
+  RL = Float32Array.from(smoothLoop(Array.from(RL), 3, 2));
+  const Q = (i) => [C[i].x + NR[i].x * RL[i], C[i].z + NR[i].z * RL[i]];
+  RC = smoothLoop(C.map((_, i) => {
+    const a = Q((i - 3 + N) % N), b = Q(i), c = Q((i + 3) % N);
+    const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+    return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) / Math.max(1, (Math.hypot(ux, uz) + Math.hypot(vx, vz)) / 2);
+  }), 2, 1);
 }
 
 const ASPHALT = col(0x55525e), ASPHALT2 = col(0x4c4954), WHITE = col(0xf2f4fa), RED = col(0xe0141e), DARK = col(0x2a2830);
@@ -428,6 +461,27 @@ function buildWorld(t) {
   // white edge lines
   ribbon(-HALF_W, -HALF_W + 0.4, 0.08, () => WHITE, 3);
   ribbon(HALF_W - 0.4, HALF_W, 0.08, () => WHITE, 3);
+  // tyre barriers at the edge of the run-off (cars cannot cross the grass to another part of the track)
+  for (const side of [-1, 1]) {
+    const pos = [], cc = [], idx = [], W = side > 0 ? WALL_R : WALL_L;
+    const R1 = col(0xd6141c), W1 = col(0xe8e4dc);
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      if (BRIDGE[i] || BRIDGE[j]) continue;
+      const c = Math.floor(i / 3) % 2 ? R1 : W1, base = pos.length / 3;
+      for (const k of [i, j]) {
+        const lat = side * W[k], p = C[k].clone().addScaledVector(NR[k], lat), y = surfY(k, lat);
+        pos.push(p.x, y - 0.4, p.z, p.x, y + 0.9, p.z);
+        for (let q = 0; q < 2; q++) cc.push(c.r, c.g, c.b);
+      }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    world.add(new THREE.Mesh(g, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap, side: THREE.DoubleSide })));
+  }
   // curbs on corners only (red/white every 2 samples)
   const curbCol = (k) => !BRIDGE[k] && Math.abs(curv[k]) > 0.006 ? (Math.floor(k / 2) % 2 ? RED : WHITE) : null;
   for (const side of [-1, 1]) {

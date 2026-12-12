@@ -169,7 +169,7 @@ function beginRace(slots, race, goAt) {
   cars = slots.map((sl, i) => {
     const [k, lat] = race === 'ta' ? [N - 6, 0] : GRID[i];
     const s = sl.kind === 'me' ? Object.assign(S, newState(k, lat), { lapT: 0, samples: [], sampleT: 0, gb: newGearbox() })
-            : sl.kind === 'ai' ? aiCar(newState(k, lat), aiLevel) : newState(k, lat);
+            : sl.kind === 'ai' ? aiCar(newState(k, lat), aiLevel, (Math.random() - 0.5) * 0.04) : newState(k, lat);
     const mesh = sl.kind === 'me' ? player : makeCar(sl.team);
     placeCarMesh(mesh, s);
     const car = { kind: sl.kind, s, mesh, team: sl.team, name: sl.name, peer: sl.peer || null, auth: sl.kind === 'me' || (sl.kind === 'ai' && sl.auth !== false),

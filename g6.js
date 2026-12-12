@@ -26,13 +26,15 @@ function autoShift(gb, v) {
   else if (gb.g > 1 && v < GEAR_TOP[gb.g - 1] * 0.8) shift(gb, -1);
 }
 const STEER_A = 1.6, STEER_B = 1.08;        // yaw rate at full lock = STEER_A - STEER_B * speed / VMAX (rad/s): little grip at top speed
-function nearestIdx(x, z, from) {
+function nearestIdx(x, z, from, wide) {
   let best = from, bd = 1e18;
-  for (let o = -40; o <= 40; o++) {
+  const R = wide ? 40 : 14;                       // a car moves < 2 samples a frame: a narrow window cannot jump across the grass
+  for (let o = -R; o <= R; o++) {
     const k = (from + o + N) % N;
     const dx = C[k].x - x, dz = C[k].z - z, d = dx * dx + dz * dz;
     if (d < bd) { bd = d; best = k; }
   }
+  if (!wide && bd > 30 * 30) return nearestIdx(x, z, from, true);   // lost (network snap): search wider
   const lat = (x - C[best].x) * NR[best].x + (z - C[best].z) * NR[best].z;
   return [best, Math.sqrt(bd), lat];
 }
@@ -86,8 +88,9 @@ function step(c, inp, dt, active) {
     if (gb.rpm >= 1 && vF > 2) acc -= 3 + (gb.rpm - 1) * 30;   // over-revving: engine braking
   }
   const wet = WX.wet;                             // 0 dry .. 1 soaked: less grip to brake, accelerate and turn
-  if (gas) acc += 33 * boost * pw * Math.max(0, 1 - vF / vmax) * drive * (vF < 25 ? 1 - 0.18 * wet : 1);
-  if (brake) acc -= vF > 0.5 ? 52 * gr * (1 - 0.22 * wet) : 12;
+  const grass = c.offTrack;                        // off the track: wheelspin, weak brakes, little grip
+  if (gas) acc += 33 * boost * pw * Math.max(0, 1 - vF / vmax) * drive * (vF < 25 ? 1 - 0.18 * wet : 1) * (grass ? 0.55 : 1);
+  if (brake) acc -= vF > 0.5 ? 52 * (grass ? 0.4 : gr) * (1 - 0.22 * wet) : 12;
   acc -= DRAG * vF * Math.abs(vF) + (c.offTrack ? 13 : 1.2) * Math.sign(vF) * Math.min(1, Math.abs(vF));
   if (vF > vmax) acc -= (vF - vmax) * 2.5;
   if (active) acc -= 9.8 * Math.max(-0.35, Math.min(0.35, c.slope || 0));   // uphill slows, downhill speeds up
@@ -97,12 +100,24 @@ function step(c, inp, dt, active) {
 
   const sp = Math.abs(vF);
   const bank = c.offTrack ? 0 : Math.abs(BK[c.idx]);   // a banked corner holds the car: more grip
-  const yawRate = c.steer * Math.min(1, sp / 7) * (STEER_A - STEER_B * Math.min(1, sp / VMAX)) * Math.sign(vF || 1) * (1 + 1.2 * bank) * (1 - 0.14 * wet) * (c.offTrack ? 1 : gr);
+  const yawRate = c.steer * Math.min(1, sp / 7) * (STEER_A - STEER_B * Math.min(1, sp / VMAX)) * Math.sign(vF || 1) * (1 + 1.2 * bank) * (1 - 0.14 * wet) * (c.offTrack ? 0.5 : gr);
   c.h += yawRate * dt;
-  vL *= Math.exp(-(c.offTrack ? 3 : 5.5 * gr * (1 + bank) * (1 - 0.35 * wet)) * dt);   // the car slides wide when pushed
+  vL *= Math.exp(-(c.offTrack ? 0.9 : 5.5 * gr * (1 + bank) * (1 - 0.35 * wet)) * dt);   // the car slides wide when pushed
   const nfx = Math.cos(c.h), nfz = -Math.sin(c.h), nrx = -nfz, nrz = nfx;
   c.vx = nfx * vF + nrx * vL; c.vz = nfz * vF + nrz * vL;
   c.x += c.vx * dt; c.z += c.vz * dt;
+  if (!BRIDGE[c.idx]) {                            // tyre wall: bounce back, lose speed
+    const k = c.idx, lat = (c.x - C[k].x) * NR[k].x + (c.z - C[k].z) * NR[k].z, side = Math.sign(lat), lim = side > 0 ? WALL_R[k] : WALL_L[k];
+    if (Math.abs(lat) > lim) {
+      const over = Math.abs(lat) - lim;
+      c.x -= NR[k].x * side * over; c.z -= NR[k].z * side * over;
+      const vn = c.vx * NR[k].x + c.vz * NR[k].z;
+      if (vn * side > 0) {
+        c.vx -= NR[k].x * vn * 1.35; c.vz -= NR[k].z * vn * 1.35; c.vx *= 0.85; c.vz *= 0.85; vF *= 0.85;
+        if (c === S && Math.abs(vn) > 3) sfx.crash(Math.min(1, Math.abs(vn) / 20));
+      }
+    }
+  }
   if (BRIDGE[c.idx] && Math.abs(c.lat) > HALF_W + 0.9) {   // bridge parapet: bounce back onto the deck
     const k = c.idx, side = Math.sign(c.lat), over = Math.abs(c.lat) - (HALF_W + 0.9);
     c.x -= NR[k].x * side * over; c.z -= NR[k].z * side * over;
