@@ -137,7 +137,7 @@ function aiInput(car, who, dt) {
     } else car.ofs = (car.ofs || 0) * Math.exp(-dt * 1.5);
   }
   const sp = Math.hypot(c.vx, c.vz);
-  const k = (c.idx + Math.round(7 + sp * 0.12)) % N;
+  const k = (c.idx + Math.round(AI_TUNE.look + sp * AI_TUNE.lookV)) % N;
   let tl = racing ? Math.max(-PW + 1.2, Math.min(PW - 1.2, RL[k] + (car.ofs || 0))) : car.targetLat;
   if (Math.abs(c.lat) > HALF_W - 0.6) tl *= 0.5;   // drifting wide: aim back toward the middle
   for (const o of cars) {                         // a car alongside: give it room
@@ -148,12 +148,20 @@ function aiInput(car, who, dt) {
   }
   const tx = C[k].x + NR[k].x * tl - c.x, tz = C[k].z + NR[k].z * tl - c.z;
   let d = Math.atan2(-tz, tx) - c.h; d = Math.atan2(Math.sin(d), Math.cos(d));
+  // feed-forward: the yaw rate the racing line needs a moment from now (the steering wheel takes time to turn)
+  let ff = 0;
+  if (racing) {
+    const kf = (c.idx + Math.round(sp * AI_TUNE.lag / 2)) % N;
+    const maxYaw = Math.min(1, sp / 7) * (STEER_A - STEER_B * Math.min(1, sp / VMAX)) * (1 + 1.2 * Math.abs(BK[kf])) * (1 - 0.14 * WX.wet) * (c.offTrack ? 0.5 : (c.gr || 1));
+    if (maxYaw > 0.05) ff = sp * RK[kf] / maxYaw * AI_TUNE.ff;
+  }
   // fastest speed it can carry now so that it can still brake down to every corner ahead in time
   let vt = VMAX * 1.1 * (c.pw || 1);
   const offLine = racing ? 1 - Math.min(0.25, 0.05 * Math.abs(car.ofs || 0)) : 1;   // off the racing line the corners are tighter
   for (let s = 2; s < 80; s += 2) {
     const cv = racing ? RC[(c.idx + s) % N] / offLine : Math.abs(curv[(c.idx + s) % N]);
-    const vc = STEER_A / (cv + STEER_B / VMAX) * car.skill * (1 + 1.2 * Math.abs(BK[(c.idx + s) % N])) * (1 - 0.15 * WX.wet) * (c.gr || 1);   // corner speed (inverse of the steering model)
+    const j = (c.idx + s) % N;
+    const vc = STEER_A / (cv + STEER_B / VMAX) * car.skill * (racing && MUL.length === N ? MUL[j] : 1) * (1 + 1.2 * Math.abs(BK[j])) * (1 - 0.15 * WX.wet) * (c.gr || 1);   // corner speed (inverse of the steering model)
     vt = Math.min(vt, Math.sqrt(vc * vc + 2 * (car.brakeA || 34) * (c.gr || 1) * (1 - 0.22 * WX.wet) * s * 2));  // s samples = 2 s metres away
   }
   for (const o of cars) {                         // keep a gap of ~10 m to the car right ahead until there is room to pass
@@ -162,6 +170,6 @@ function aiInput(car, who, dt) {
     if (ahead > 0 && ahead < 12 && Math.abs(o.s.lat - c.lat) < 2.4) vt = Math.min(vt, Math.max(0, o.s.vF) + (ahead - 5) * 1.6);
   }
   if (c.offTrack) vt = Math.min(vt, VMAX_GRASS);
-  return { steer: Math.max(-1, Math.min(1, d * 3)), gas: sp < vt, brake: sp > vt + 1.5 };
+  return { steer: Math.max(-1, Math.min(1, racing ? ff + d * AI_TUNE.kh : d * 3)), gas: sp < vt, brake: sp > vt + 1.5 };
 }
 

@@ -115,7 +115,8 @@ let TH, curve, TRACK_LEN = 0, N = 0, BOX;
 const HALF_W = 8.5;                            // track half width (m): room for a pack, tight enough to punish mistakes
 let C = [], T = [], NR = [], curv = [];        // centre, tangent, right-normal, signed curvature (rad / m, > 0 turns right) per sample
 let Y = [], GR = [], BK = [], BRIDGE = [];
-let WALL_L = [], WALL_R = [], RL = [], RC = [];   // tyre-wall distance each side, racing-line offset and its curvature
+let WALL_L = [], WALL_R = [], RL = [], RC = [], RK = [];
+let MUL = new Float32Array(0), MUL_FOR = -1;      // AI's learned corner-speed factor per sample (practice laps), and for which circuit   // tyre-wall distance each side, racing-line offset and its curvature
 const WALL_MAX = HALF_W + 10;      // road height, gradient along the track, bank (height change per metre to the right), bridge deck
 const SURF_W = HALF_W + 12;                    // the road's tilt carries on this far out (verge, run-off)
 const surfY = (k, lat) => Y[k] + Math.max(-SURF_W, Math.min(SURF_W, lat)) * BK[k];
@@ -210,6 +211,13 @@ function buildTrackData(tr) {
   }
   RL = Float32Array.from(smoothLoop(Array.from(RL), 3, 2));
   const Q = (i) => [C[i].x + NR[i].x * RL[i], C[i].z + NR[i].z * RL[i]];
+  // signed curvature of the racing line (> 0 turns the way a positive steer does), for the AI's steering feed-forward
+  const th = C.map((_, i) => { const a = Q(i), b = Q((i + 1) % N); return Math.atan2(-(b[1] - a[1]), b[0] - a[0]); });
+  RK = smoothLoop(C.map((_, i) => {
+    let d = th[i] - th[(i - 1 + N) % N]; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const a = Q((i - 1 + N) % N), b = Q((i + 1) % N);
+    return d / Math.max(0.5, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+  }), 2, 2);
   RC = smoothLoop(C.map((_, i) => {
     const a = Q((i - 3 + N) % N), b = Q(i), c = Q((i + 3) % N);
     const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];

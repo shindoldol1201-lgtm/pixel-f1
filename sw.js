@@ -1,5 +1,5 @@
 // Offline cache for the installed app. Bump VERSION on every deploy so phones pick up the new game.
-const VERSION = 'pixel-f1-3846f986';
+const VERSION = 'pixel-f1-9c4366c9';
 const SHELL = ['./', 'index.html', 'app.js', 'g1.js', 'g2.js', 'g3.js', 'g4.js', 'g5.js', 'g6.js', 'g7.js', 'g8.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

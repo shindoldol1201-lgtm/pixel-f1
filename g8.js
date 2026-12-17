@@ -309,4 +309,4 @@ refreshGhost();
 toGarage('title');
 drawMapBase();
 window.__game = { S, keys, get C() { return C; }, get T() { return T; }, get N() { return N; }, get Y() { return Y; }, get TRACK() { return TRACK; },
-                  TRACKS, game, net, ground: (x, z) => terrainAt(x, z), get BRIDGE() { return BRIDGE; }, simLap, cars: () => cars, counts: () => counts, setMode, nextView, applyTrack, setTrack, show, WX, wxChange, wxStart, setGearMode, openTrackPicker, aiInput, step, newState, aiCar, get AI_LEVELS() { return AI_LEVELS; }, get RL() { return RL; } }; // for debugging
+                  TRACKS, game, net, ground: (x, z) => terrainAt(x, z), get BRIDGE() { return BRIDGE; }, simLap, cars: () => cars, counts: () => counts, setMode, nextView, applyTrack, setTrack, show, WX, wxChange, wxStart, setGearMode, openTrackPicker, aiInput, step, newState, aiCar, AI_TUNE, learnTrack, get MUL() { return MUL; }, get AI_LEVELS() { return AI_LEVELS; }, get RL() { return RL; } }; // for debugging

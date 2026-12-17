@@ -94,11 +94,12 @@ loadRecords();
 let teamIdx = 0;
 { const t = +load('_team'); if (t >= 0 && t < TEAMS.length) teamIdx = t; }
 // AI difficulty: [label, base skill, random spread, braking it dares (m/s²), engine power, tyre grip].
-// Skill is how close to the grip limit the AI takes corners on its racing line (1 = at the limit; above it runs wide),
-// so the top levels get a stronger car instead: more power and grip than the player's.
-const AI_LEVELS = [['쉬움', 0.82, 0.04, 30, 1, 1], ['보통', 0.92, 0.03, 40, 1.02, 1.03], ['어려움', 0.97, 0.02, 46, 1.07, 1.09],
-                   ['프로', 0.99, 0.01, 50, 1.13, 1.16], ['마스터', 1.0, 0.01, 52, 1.2, 1.24], ['레전드', 1.0, 0.005, 54, 1.28, 1.33]];
-const aiCar = (s, lv, vary = 0) => Object.assign(s, { pw: AI_LEVELS[lv][4] * (1 + vary), gr: AI_LEVELS[lv][5] * (1 + vary * 0.5) });
+// Every AI drives the same car as the player (power and grip 1). Skill is how close it drives to the corner speeds
+// it learned in practice (1 = the fastest clean lap it found); braking is how late it dares to brake.
+const AI_LEVELS = [['쉬움', 0.74, 0.03, 28, 1, 1], ['보통', 0.84, 0.02, 36, 1, 1], ['어려움', 0.91, 0.015, 42, 1, 1],
+                   ['프로', 0.955, 0.01, 48, 1, 1], ['마스터', 0.985, 0.005, 50, 1, 1], ['레전드', 1.0, 0, 52, 1, 1]];
+const aiCar = (s, lv) => Object.assign(s, { pw: AI_LEVELS[lv][4], gr: AI_LEVELS[lv][5] });
+const AI_TUNE = { look: 7, lookV: 0.12, lag: 0.14, ff: 0.5, kh: 3 };   // steering: pursuit look-ahead (samples), feed-forward
 let aiLevel = 1;
 { const l = +load('_ai'); if (load('_ai') != null && l >= 0 && l < AI_LEVELS.length) aiLevel = l; }
 let gameMode = ['ta', 'race', 'paint'].includes(load('_mode')) ? load('_mode') : 'ta';

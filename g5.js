@@ -160,6 +160,7 @@ function nameTag(text, color) {
 
 // slots: [{ kind: 'me' | 'ai' | 'remote', team, name, peer, auth }]
 function beginRace(slots, race, goAt) {
+  if (race !== 'ta') learnTrack();                 // the AI's practice laps (once per circuit)
   clearCars();
   game.race = race;
   game.finishers = []; game.finishT = -1; game.t = 0; game.res = null;
@@ -169,7 +170,7 @@ function beginRace(slots, race, goAt) {
   cars = slots.map((sl, i) => {
     const [k, lat] = race === 'ta' ? [N - 6, 0] : GRID[i];
     const s = sl.kind === 'me' ? Object.assign(S, newState(k, lat), { lapT: 0, samples: [], sampleT: 0, gb: newGearbox() })
-            : sl.kind === 'ai' ? aiCar(newState(k, lat), aiLevel, (Math.random() - 0.5) * 0.04) : newState(k, lat);
+            : sl.kind === 'ai' ? aiCar(newState(k, lat), aiLevel) : newState(k, lat);
     const mesh = sl.kind === 'me' ? player : makeCar(sl.team);
     placeCarMesh(mesh, s);
     const car = { kind: sl.kind, s, mesh, team: sl.team, name: sl.name, peer: sl.peer || null, auth: sl.kind === 'me' || (sl.kind === 'ai' && sl.auth !== false),
@@ -221,7 +222,40 @@ function startSolo() {
   beginRace([...ai, me], gameMode, startDelay());
 }
 // an AI's qualifying lap: drive it alone on an empty track with the real physics, off screen
+// The AI learns the circuit: practice laps alone in the player's car. Where it ran wide it slows the corner before it,
+// where it stayed clean it tries a little faster. The fastest clean lap's speeds are kept (computed once per circuit).
+function learnTrack() {
+  if (MUL_FOR === TRACK && MUL.length === N) return;
+  MUL = new Float32Array(N).fill(1); MUL_FOR = TRACK;
+  const keep = cars, keepRace = game.race, dt = 1 / 60;
+  game.race = 'race';
+  let best = null, bestT = 1e9;
+  for (let it = 0; it < 26; it++) {
+    const car = { s: newState(N - 6, 0), skill: 1, brakeA: 52, targetLat: 0, think: 0 };
+    cars = [car];
+    const bad = new Uint8Array(N);
+    let t = 0, start = null, grass = 0;
+    for (let n = 0; n < 60 * 200; n++) {
+      step(car.s, aiInput(car, 0, dt), dt, true);
+      t += dt;
+      if (start != null && (car.s.offTrack || Math.abs(car.s.lat) > HALF_W + 0.6)) bad[car.s.idx] = 1;
+      if (start != null && car.s.offTrack) grass++;
+      const done = lapCheck(car.s);
+      if (car.s.lap === 1 && start == null) start = t;
+      if (done) break;
+    }
+    const lap = start == null ? 1e9 : t - start;
+    const clean = grass === 0;   // touching the kerb is allowed, the grass is not
+    if (clean && lap < bestT) { bestT = lap; best = MUL.slice(); }
+    const slow = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (bad[i]) for (let o = -40; o <= 2; o++) slow[(i + o + N) % N] = 1;
+    for (let i = 0; i < N; i++) MUL[i] = slow[i] ? Math.max(0.7, MUL[i] * 0.93) : Math.min(1.7, MUL[i] * 1.04);
+  }
+  if (best) MUL = best; else MUL.fill(0.9);
+  cars = keep; game.race = keepRace;
+}
 function simLap(sk) {
+  learnTrack();
   const car = { s: aiCar(newState(N - 6, 0), aiLevel), skill: sk, brakeA: AI_LEVELS[aiLevel][3], targetLat: 0, think: 0 };
   const keep = cars, keepRace = game.race;
   cars = [car]; game.race = 'race';
