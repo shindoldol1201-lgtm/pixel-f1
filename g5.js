@@ -224,21 +224,44 @@ function startSolo() {
 // an AI's qualifying lap: drive it alone on an empty track with the real physics, off screen
 // The AI learns the circuit: practice laps alone in the player's car. Where it ran wide it slows the corner before it,
 // where it stayed clean it tries a little faster. The fastest clean lap's speeds are kept (computed once per circuit).
+const AI_CACHE = (t) => `_ai5_${TRACKS[t].id}`;     // learned line per circuit, kept on this device
 function learnTrack() {
   if (MUL_FOR === TRACK && MUL.length === N) return;
-  MUL = new Float32Array(N).fill(1); MUL_FOR = TRACK;
+  try {                                             // learned before on this device
+    const c = JSON.parse(load(AI_CACHE(TRACK)) || 'null');
+    if (c && c.n === N) {
+      computeLine(c.edge);
+      const b = atob(c.m); MUL = new Float32Array(N);
+      for (let i = 0; i < N; i++) MUL[i] = 0.7 + b.charCodeAt(i) / 255 * 1.5;
+      MUL_FOR = TRACK; return;
+    }
+  } catch (e) {}
+  let pick = null;
+  computeLine(LEARN.edge);
+  const r = learnLine();
+  if (r.clean) pick = { edge: LEARN.edge, t: r.t, mul: MUL.slice() };
+  if (pick) { computeLine(pick.edge); MUL = pick.mul; } else { computeLine(1.8); MUL = new Float32Array(N).fill(0.85); }
+  MUL_FOR = TRACK;
+  let bin = ''; for (let i = 0; i < N; i++) bin += String.fromCharCode(Math.max(0, Math.min(255, Math.round((MUL[i] - 0.7) / 1.5 * 255))));
+  save(AI_CACHE(TRACK), JSON.stringify({ n: N, edge: pick ? pick.edge : 1.8, m: btoa(bin) }));
+}
+function learnLine() {
+  MUL = new Float32Array(N).fill(1);
   const keep = cars, keepRace = game.race, dt = 1 / 60;
   game.race = 'race';
   let best = null, bestT = 1e9;
-  for (let it = 0; it < 26; it++) {
-    const car = { s: newState(N - 6, 0), skill: 1, brakeA: 52, targetLat: 0, think: 0 };
+  // two passes: big steps to find the limit, then small ones from the best clean lap to polish it
+  for (let it = 0; it < LEARN.it + LEARN.fine; it++) {
+    const fine = it >= LEARN.it;
+    if (it === LEARN.it && best) MUL = best.slice();
+    const car = { s: newState(N - 6, 0), skill: 1, brakeA: LEARN.brake, targetLat: 0, think: 0 };
     cars = [car];
     const bad = new Uint8Array(N);
     let t = 0, start = null, grass = 0;
     for (let n = 0; n < 60 * 200; n++) {
       step(car.s, aiInput(car, 0, dt), dt, true);
       t += dt;
-      if (start != null && (car.s.offTrack || Math.abs(car.s.lat) > HALF_W + 0.6)) bad[car.s.idx] = 1;
+      if (start != null && (car.s.offTrack || car.saved || Math.abs(car.s.lat) > HALF_W + LEARN.kerb)) bad[car.s.idx] = 1;
       if (start != null && car.s.offTrack) grass++;
       const done = lapCheck(car.s);
       if (car.s.lap === 1 && start == null) start = t;
@@ -248,11 +271,14 @@ function learnTrack() {
     const clean = grass === 0;   // touching the kerb is allowed, the grass is not
     if (clean && lap < bestT) { bestT = lap; best = MUL.slice(); }
     const slow = new Uint8Array(N);
-    for (let i = 0; i < N; i++) if (bad[i]) for (let o = -40; o <= 2; o++) slow[(i + o + N) % N] = 1;
-    for (let i = 0; i < N; i++) MUL[i] = slow[i] ? Math.max(0.7, MUL[i] * 0.93) : Math.min(1.7, MUL[i] * 1.04);
+    const back = fine ? 22 : 40;   // the fine pass only slows the braking zone right before the mistake
+    for (let i = 0; i < N; i++) if (bad[i]) for (let o = -back; o <= 2; o++) slow[(i + o + N) % N] = 1;
+    const up = fine ? LEARN.upFine : LEARN.up, down = fine ? 0.98 : 0.93;
+    for (let i = 0; i < N; i++) MUL[i] = slow[i] ? Math.max(0.45, MUL[i] * down) : Math.min(2.2, MUL[i] * up);
   }
-  if (best) MUL = best; else MUL.fill(0.9);
+  if (best) MUL = best; else MUL.fill(0.85);
   cars = keep; game.race = keepRace;
+  return { clean: !!best, t: bestT };
 }
 function simLap(sk) {
   learnTrack();

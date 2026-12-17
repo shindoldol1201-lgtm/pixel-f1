@@ -98,8 +98,11 @@ let teamIdx = 0;
 // it learned in practice (1 = the fastest clean lap it found); braking is how late it dares to brake.
 const AI_LEVELS = [['쉬움', 0.74, 0.03, 28, 1, 1], ['보통', 0.84, 0.02, 36, 1, 1], ['어려움', 0.91, 0.015, 42, 1, 1],
                    ['프로', 0.955, 0.01, 48, 1, 1], ['마스터', 0.985, 0.005, 50, 1, 1], ['레전드', 1.0, 0, 52, 1, 1]];
+const AI_GAP = [6, 5.5, 5, 4, 3.5, 3];            // following distance per level (track samples, ~2 m each): the best stay close
 const aiCar = (s, lv) => Object.assign(s, { pw: AI_LEVELS[lv][4], gr: AI_LEVELS[lv][5] });
-const AI_TUNE = { look: 7, lookV: 0.12, lag: 0.14, ff: 0.5, kh: 3 };   // steering: pursuit look-ahead (samples), feed-forward
+const AI_TUNE = { look: 7, lookV: 0.12, lag: 0.14, ff: 0.5, kh: 3, cl: 0, save: 1, wide: 3, edgeS: 0.5 };
+// steering: pursuit look-ahead (samples, plus per m/s), steering lag, racing-line feed-forward and pursuit gain;
+// save: brake when it needs more than full lock while pushed `wide` m to the outside within `edgeS` m of the edge
 let aiLevel = 1;
 { const l = +load('_ai'); if (load('_ai') != null && l >= 0 && l < AI_LEVELS.length) aiLevel = l; }
 let gameMode = ['ta', 'race', 'paint'].includes(load('_mode')) ? load('_mode') : 'ta';

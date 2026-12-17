@@ -117,7 +117,9 @@ let C = [], T = [], NR = [], curv = [];        // centre, tangent, right-normal,
 let Y = [], GR = [], BK = [], BRIDGE = [];
 let WALL_L = [], WALL_R = [], RL = [], RC = [], RK = [];
 let MUL = new Float32Array(0), MUL_FOR = -1;      // AI's learned corner-speed factor per sample (practice laps), and for which circuit   // tyre-wall distance each side, racing-line offset and its curvature
-const WALL_MAX = HALF_W + 10;      // road height, gradient along the track, bank (height change per metre to the right), bridge deck
+const WALL_MAX = HALF_W + 10;
+const LEARN = { it: 22, fine: 12, up: 1.04, upFine: 1.02, brake: 56, edge: 1.8, kerb: 1.0 };   // AI practice: rough and fine passes, step up, braking it learns with, margin from the track edge
+      // road height, gradient along the track, bank (height change per metre to the right), bridge deck
 const SURF_W = HALF_W + 12;                    // the road's tilt carries on this far out (verge, run-off)
 const surfY = (k, lat) => Y[k] + Math.max(-SURF_W, Math.min(SURF_W, lat)) * BK[k];
 const world = new THREE.Group(); scene.add(world);   // everything that belongs to the current circuit
@@ -200,9 +202,13 @@ function buildTrackData(tr) {
     const w0 = W.slice();
     for (let k = 0; k < N; k++) { let m = WALL_MAX; for (let o = -6; o <= 6; o++) m = Math.min(m, w0[(k + o + N) % N]); W[k] = Math.max(HALF_W + 1.5, m); }
   }
-  // racing line: relax the centre line toward its neighbours (shortest, least-curved path) within the track edges
+  computeLine(LEARN.edge);
+  MUL_FOR = -1;                                   // the AI re-applies what it learned for this circuit (cached)
+}
+// racing line: relax the centre line toward its neighbours (shortest, least-curved path), staying `edge` metres inside the track
+function computeLine(edge) {
   RL = new Float32Array(N);
-  const LIM = HALF_W - 1.8;
+  const LIM = HALF_W - edge;
   for (const [K, it] of [[16, 120], [8, 120], [3, 80]]) for (let n = 0; n < it; n++) for (let i = 0; i < N; i++) {
     const a = (i - K + N) % N, b = (i + K) % N;
     const mx = (C[a].x + NR[a].x * RL[a] + C[b].x + NR[b].x * RL[b]) / 2, mz = (C[a].z + NR[a].z * RL[a] + C[b].z + NR[b].z * RL[b]) / 2;

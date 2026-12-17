@@ -159,7 +159,7 @@ function aiInput(car, who, dt) {
   let vt = VMAX * 1.1 * (c.pw || 1);
   const offLine = racing ? 1 - Math.min(0.25, 0.05 * Math.abs(car.ofs || 0)) : 1;   // off the racing line the corners are tighter
   for (let s = 2; s < 80; s += 2) {
-    const cv = racing ? RC[(c.idx + s) % N] / offLine : Math.abs(curv[(c.idx + s) % N]);
+    const cv = racing ? Math.max(RC[(c.idx + s) % N], AI_TUNE.cl * Math.abs(curv[(c.idx + s) % N])) / offLine : Math.abs(curv[(c.idx + s) % N]);
     const j = (c.idx + s) % N;
     const vc = STEER_A / (cv + STEER_B / VMAX) * car.skill * (racing && MUL.length === N ? MUL[j] : 1) * (1 + 1.2 * Math.abs(BK[j])) * (1 - 0.15 * WX.wet) * (c.gr || 1);   // corner speed (inverse of the steering model)
     vt = Math.min(vt, Math.sqrt(vc * vc + 2 * (car.brakeA || 34) * (c.gr || 1) * (1 - 0.22 * WX.wet) * s * 2));  // s samples = 2 s metres away
@@ -167,9 +167,20 @@ function aiInput(car, who, dt) {
   for (const o of cars) {                         // keep a gap of ~10 m to the car right ahead until there is room to pass
     if (o.s === c || o.gone) continue;
     const ahead = (o.s.idx - c.idx + N) % N;
-    if (ahead > 0 && ahead < 12 && Math.abs(o.s.lat - c.lat) < 2.4) vt = Math.min(vt, Math.max(0, o.s.vF) + (ahead - 5) * 1.6);
+    if (ahead > 0 && ahead < 12 && Math.abs(o.s.lat - c.lat) < 2.4) vt = Math.min(vt, Math.max(0, o.s.vF) + (ahead - AI_GAP[aiLevel]) * 1.6);
   }
   if (c.offTrack) vt = Math.min(vt, VMAX_GRASS);
-  return { steer: Math.max(-1, Math.min(1, racing ? ff + d * AI_TUNE.kh : d * 3)), gas: sp < vt, brake: sp > vt + 1.5 };
+  // stuck (nose in the tyre wall, stopped on the grass): put the car back on the racing line, facing the right way
+  car.stuck = sp < 2 && (c.offTrack || Math.abs(c.lat) > HALF_W) ? (car.stuck || 0) + dt : 0;
+  if (car.stuck > 1.2) {
+    const j = c.idx, l = racing ? RL[j] : 0;
+    c.x = C[j].x + NR[j].x * l; c.z = C[j].z + NR[j].z * l; c.h = Math.atan2(-T[j].z, T[j].x); c.vx = c.vz = 0; c.vF = 0; car.stuck = 0;
+  }
+  const want = racing ? ff + d * AI_TUNE.kh : d * 3;
+  // understeer: it needs more lock than the car has, so it is going too fast for this corner: brake
+  const wide = (c.lat - RL[c.idx] - (car.ofs || 0)) * Math.sign(RK[c.idx]);   // > 0: pushed to the outside of the corner
+  const save = racing && sp > 12 && Math.abs(want) > AI_TUNE.save && wide > AI_TUNE.wide && Math.abs(c.lat) > HALF_W - AI_TUNE.edgeS;
+  car.saved = save;
+  return { steer: Math.max(-1, Math.min(1, want)), gas: sp < vt && !save, brake: sp > vt + 1.5 || save };
 }
 
